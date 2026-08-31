@@ -25,7 +25,7 @@ def fetch_json(endpoint, params=None, max_retries=5):
     all_data = []
 
     offset = 0
-    limit = 500
+    limit = 100
 
     while True:
         paginated_params = {"limit": limit, "offset": offset}
@@ -87,19 +87,19 @@ def fetch_json(endpoint, params=None, max_retries=5):
 
         all_data.extend(table_data)
 
-        if len(all_data) >= total or len(table_data) < limit:
+        if offset + limit >= total or not table_data:
             break
 
         offset += limit
-        time.sleep(4)
+        time.sleep(1)
 
     return all_data
 
 
-def fetch_circuits():
-    """Fetch all circuits data"""
+def fetch_circuits(season, round_number):
+    """Fetch circuits data for a round"""
     print("Fetching circuits...")
-    data = fetch_json("circuits")
+    data = fetch_json(f"{season}/{round_number}/circuits")
     rows = []
     for item in data:
         rows.append({
@@ -116,8 +116,8 @@ def fetch_circuits():
     return pd.DataFrame(rows) if rows else pd.DataFrame()
 
 
-def fetch_constructors(season="2025"):
-    """Fetch all constructors data"""
+def fetch_constructors(season):
+    """Fetch constructors data for a season"""
     print("Fetching constructors...")
     data = fetch_json(f"{season}/constructors")
     rows = []
@@ -132,16 +132,16 @@ def fetch_constructors(season="2025"):
     return pd.DataFrame(rows) if rows else pd.DataFrame()
 
 
-def fetch_drivers(season="2025"):
-    """Fetch all drivers data"""
+def fetch_drivers(season, round_number):
+    """Fetch drivers data for a round"""
     print("Fetching drivers...")
-    data = fetch_json(f"{season}/drivers")
+    data = fetch_json(f"{season}/{round_number}/drivers")
     rows = []
     for item in data:
         rows.append({
             "driverid": item.get("driverId"),
             "driverref": item.get("driverId"),
-            "number": item.get("number", ""),
+            "permanentnumber": item.get("permanentNumber", ""),
             "code": item.get("code", ""),
             "forename": item.get("givenName", ""),
             "surname": item.get("familyName", ""),
@@ -152,10 +152,10 @@ def fetch_drivers(season="2025"):
     return pd.DataFrame(rows) if rows else pd.DataFrame()
 
 
-def fetch_races(season="2025"):
-    """Fetch all races data for a season"""
+def fetch_races(season, round_number):
+    """Fetch race schedule/details for a round"""
     print("Fetching races...")
-    data = fetch_json(f"{season}/races")
+    data = fetch_json(f"{season}/{round_number}/races")
     rows = []
     for item in data:
         rows.append({
@@ -181,172 +181,183 @@ def fetch_races(season="2025"):
     return pd.DataFrame(rows) if rows else pd.DataFrame()
 
 
-def fetch_results(season="2025"):
-    """Fetch all race results for a season"""
+def fetch_results(season, round_number):
+    """Fetch race results for a round"""
     print("Fetching results...")
+    races = fetch_json(f"{season}/{round_number}/results")
     rows = []
-    for round_num in range(1, 25):
-        races = fetch_json(f"{season}/{round_num}/results")
-        for race in races:
-            results = race.get("Results", [])
-            for item in results:
-                time_or_result = item.get("Time", {})
-                fastest_lap = item.get("FastestLap", {})
-                rows.append({
-                    "resultid": item.get("resultId"),
-                    "raceid": round_num,
-                    "driverid": item.get("Driver", {}).get("driverId"),
-                    "constructorid": item.get("Constructor", {}).get("constructorId"),
-                    "number": item.get("number", ""),
-                    "grid": item.get("grid"),
-                    "position": item.get("position", ""),
-                    "positiontext": item.get("positionText", ""),
-                    "positionorder": item.get("position"),
-                    "points": item.get("points"),
-                    "laps": item.get("laps"),
-                    "time": item.get("time", time_or_result.get("time", "")),
-                    "milliseconds": time_or_result.get("millis", ""),
-                    "fastestlap": fastest_lap.get("lap", ""),
-                    "rank": fastest_lap.get("rank", ""),
-                    "fastestlaptime": fastest_lap.get("Time", {}).get("time", ""),
-                    "fastestlapspeed": fastest_lap.get("AverageSpeed", {}).get("speed", ""),
-                    "statusid": item.get("statusId"),
-                })
-        if races:
-            time.sleep(4)
+    for race in races:
+        results = race.get("Results", [])
+        for item in results:
+            time_or_result = item.get("Time", {})
+            fastest_lap = item.get("FastestLap", {})
+            rows.append({
+                "raceid": round_number,
+                "driverid": item.get("Driver", {}).get("driverId"),
+                "constructorid": item.get("Constructor", {}).get("constructorId"),
+                "number": item.get("number", ""),
+                "grid": item.get("grid"),
+                "position": item.get("position", ""),
+                "positiontext": item.get("positionText", ""),
+                "positionorder": item.get("position"),
+                "points": item.get("points"),
+                "laps": item.get("laps"),
+                "time": item.get("time", time_or_result.get("time", "")),
+                "milliseconds": time_or_result.get("millis", ""),
+                "fastestlap": fastest_lap.get("lap", ""),
+                "fastestlaprank": fastest_lap.get("rank", ""),
+                "fastestlaptime": fastest_lap.get("Time", {}).get("time", ""),
+                "fastestlapspeed": fastest_lap.get("AverageSpeed", {}).get("speed", ""),
+                "status": item.get("status", ""),
+            })
     return pd.DataFrame(rows) if rows else pd.DataFrame()
 
 
-def fetch_sprint_results(season="2025"):
-    """Fetch all sprint results for a season"""
+def fetch_sprint_results(season, round_number):
+    """Fetch sprint results for a round"""
     print("Fetching sprint results...")
+    races = fetch_json(f"{season}/{round_number}/sprint")
     rows = []
-    for round_num in range(1, 25):
-        races = fetch_json(f"{season}/{round_num}/sprint")
-        if not races:
-            continue
-        for race in races:
-            results = race.get("SprintResults", race.get("Results", []))
-            for item in results:
-                time_or_result = item.get("Time", {})
-                fastest_lap = item.get("FastestLap", {})
-                rows.append({
-                    "resultid": item.get("resultId"),
-                    "raceid": round_num,
-                    "driverid": item.get("Driver", {}).get("driverId"),
-                    "constructorid": item.get("Constructor", {}).get("constructorId"),
-                    "number": item.get("number", ""),
-                    "grid": item.get("grid"),
-                    "position": item.get("position", ""),
-                    "positiontext": item.get("positionText", ""),
-                    "positionorder": item.get("position"),
-                    "points": item.get("points"),
-                    "laps": item.get("laps"),
-                    "time": item.get("time", time_or_result.get("time", "")),
-                    "milliseconds": time_or_result.get("millis", ""),
-                    "fastestlap": fastest_lap.get("lap", ""),
-                    "rank": fastest_lap.get("rank", ""),
-                    "fastestlaptime": fastest_lap.get("Time", {}).get("time", ""),
-                    "fastestlapspeed": fastest_lap.get("AverageSpeed", {}).get("speed", ""),
-                    "statusid": item.get("statusId"),
-                })
-        time.sleep(4)
+    for race in races:
+        results = race.get("SprintResults", race.get("Results", []))
+        for item in results:
+            time_or_result = item.get("Time", {})
+            fastest_lap = item.get("FastestLap", {})
+            rows.append({
+                "raceid": round_number,
+                "driverid": item.get("Driver", {}).get("driverId"),
+                "constructorid": item.get("Constructor", {}).get("constructorId"),
+                "number": item.get("number", ""),
+                "grid": item.get("grid"),
+                "position": item.get("position", ""),
+                "positiontext": item.get("positionText", ""),
+                "positionorder": item.get("position"),
+                "points": item.get("points"),
+                "laps": item.get("laps"),
+                "time": item.get("time", time_or_result.get("time", "")),
+                "milliseconds": time_or_result.get("millis", ""),
+                "fastestlap": fastest_lap.get("lap", ""),
+                "fastestlaprank": fastest_lap.get("rank", ""),
+                "fastestlaptime": fastest_lap.get("Time", {}).get("time", ""),
+                "fastestlapspeed": fastest_lap.get("AverageSpeed", {}).get("speed", ""),
+                "status": item.get("status", ""),
+            })
     return pd.DataFrame(rows) if rows else pd.DataFrame()
 
 
-def fetch_qualifying(season="2025"):
-    """Fetch all qualifying data for a season"""
+def fetch_qualifying(season, round_number):
+    """Fetch qualifying data for a round"""
     print("Fetching qualifying...")
+    races = fetch_json(f"{season}/{round_number}/qualifying")
     rows = []
-    for round_num in range(1, 25):
-        races = fetch_json(f"{season}/{round_num}/qualifying")
-        if not races:
-            continue
-        for race in races:
-            qualifiers = race.get("QualifyingResults", [])
-            for item in qualifiers:
-                rows.append({
-                    "qualifyid": item.get("qualifyingId"),
-                    "raceid": round_num,
-                    "driverid": item.get("Driver", {}).get("driverId"),
-                    "constructorid": item.get("Constructor", {}).get("constructorId"),
-                    "number": item.get("number"),
-                    "position": item.get("position"),
-                    "q1": item.get("Q1", ""),
-                    "q2": item.get("Q2", ""),
-                    "q3": item.get("Q3", ""),
-                })
-        time.sleep(4)
+    for race in races:
+        qualifiers = race.get("QualifyingResults", [])
+        for item in qualifiers:
+            rows.append({
+                "raceid": round_number,
+                "driverid": item.get("Driver", {}).get("driverId"),
+                "constructorid": item.get("Constructor", {}).get("constructorId"),
+                "number": item.get("number"),
+                "position": item.get("position"),
+                "q1": item.get("Q1", ""),
+                "q2": item.get("Q2", ""),
+                "q3": item.get("Q3", ""),
+            })
     return pd.DataFrame(rows) if rows else pd.DataFrame()
 
 
-def fetch_pit_stops(season="2025"):
-    """Fetch all pit stops data for a season"""
+def fetch_pit_stops(season, round_number):
+    """Fetch pit stops data for a round"""
     print("Fetching pit stops...")
+    races = fetch_json(f"{season}/{round_number}/pitstops")
     rows = []
-    for round_num in range(1, 25):
-        races = fetch_json(f"{season}/{round_num}/pitstops")
-        if not races:
-            continue
-        for race in races:
-            pitstops = race.get("PitStops", [])
-            for item in pitstops:
-                rows.append({
-                    "raceid": round_num,
-                    "driverid": item.get("driverId"),
-                    "stop": item.get("stop"),
-                    "lap": item.get("lap"),
-                    "time": item.get("time", ""),
-                    "duration": item.get("duration", ""),
-                    "milliseconds": item.get("milliseconds"),
-                })
-        time.sleep(4)
+    for race in races:
+        pitstops = race.get("PitStops", [])
+        for item in pitstops:
+            rows.append({
+                "raceid": round_number,
+                "driverid": item.get("driverId"),
+                "stop": item.get("stop"),
+                "lap": item.get("lap"),
+                "time": item.get("time", ""),
+                "duration": item.get("duration", ""),
+            })
     return pd.DataFrame(rows) if rows else pd.DataFrame()
 
 
-def fetch_lap_times(season="2025"):
-    """Fetch all lap times data for a season"""
+def fetch_lap_times(season, round_number):
+    """Fetch lap times data for a round"""
     print("Fetching lap times...")
+    races = fetch_json(f"{season}/{round_number}/laps")
     rows = []
-    for round_num in range(1, 25):
-        races = fetch_json(f"{season}/{round_num}/laps")
-        if not races:
-            continue
-        for race in races:
-            laps = race.get("Laps", [])
-            for lap in laps:
-                timings = lap.get("Timings", [])
-                for timing in timings:
-                    rows.append({
-                        "raceid": round_num,
-                        "driverid": timing.get("driverId"),
-                        "lap": timing.get("lap"),
-                        "position": timing.get("position"),
-                        "time": timing.get("time", ""),
-                        "milliseconds": None,
-                    })
-        time.sleep(4)
+    for race in races:
+        laps = race.get("Laps", [])
+        for lap in laps:
+            lap_number = lap.get("number")
+            timings = lap.get("Timings", [])
+            for timing in timings:
+                rows.append({
+                    "raceid": round_number,
+                    "driverid": timing.get("driverId"),
+                    "lap": lap_number,
+                    "position": timing.get("position"),
+                    "time": timing.get("time", ""),
+                })
     return pd.DataFrame(rows) if rows else pd.DataFrame()
 
 
-def write_to_local(df, output_dir, dataset_type, season):
-    """Write DataFrame to local folder"""
+def normalize_dataframe(df):
+    """Normalize DataFrame column headers to lowercase snake_case"""
+    if df is None:
+        return None
+
+    if not isinstance(df, pd.DataFrame):
+        print(f"Unsupported type: {type(df)}")
+        return None
+
+    if df.empty:
+        print("Empty dataframe")
+        return None
+
+    df = df.copy()
+
+    df.columns = [
+        str(col).strip().lower().replace(" ", "_")
+        for col in df.columns
+    ]
+
+    return df
+
+
+def add_metadata(df, season, round_number=None, is_seasonal=False):
+    """Add ingestion metadata columns to DataFrame"""
+    df['_loaded_at'] = datetime.utcnow().isoformat()
+    df['season'] = season
+    if not is_seasonal and round_number is not None:
+        df['race_round'] = round_number
+    df['source_system'] = 'jolpica'
+    return df
+
+
+def write_to_local(df, output_dir, dataset_type, season, round_number=None, is_seasonal=False):
+    """Write DataFrame to local folder matching S3 path structure"""
     if df is None or df.empty:
         print(f"Warning: {dataset_type} data is empty, skipping.")
         return
 
     try:
-        df = df.copy()
-        df.columns = [col.lower() for col in df.columns]
-        df['_loaded_at'] = datetime.now().isoformat()
-        df['source_system'] = 'jolpica'
+        if is_seasonal or round_number is None:
+            local_path = os.path.join(output_dir, dataset_type, str(season))
+        else:
+            local_path = os.path.join(output_dir, dataset_type, str(season), str(round_number))
 
-        local_path = os.path.join(output_dir, dataset_type, f"season_{season}")
         os.makedirs(local_path, exist_ok=True)
         file_path = os.path.join(local_path, f"{dataset_type}.csv")
 
         df.to_csv(file_path, index=False)
-        print(f"✓ Wrote {dataset_type} to {file_path} ({len(df)} rows)")
+        print(f"✓ Wrote {dataset_type}")
+        print(f"  Rows: {len(df)}")
+        print(f"  Local Path: {file_path}")
 
     except Exception as e:
         print(f"✗ Error writing {dataset_type}: {e}")
@@ -355,37 +366,51 @@ def write_to_local(df, output_dir, dataset_type, season):
 
 def main():
     """Main execution: fetch all tables from Jolpica API"""
-    season = "2025"
-    output_dir = "output/jolpica"
+    season = os.getenv("SEASON", "2024")
+    round_number = int(os.getenv("ROUND", "5"))
+    output_dir = os.getenv("OUTPUT_DIR", "output/jolpica")
 
     print(f"\n{'='*80}")
-    print(f"Jolpica API Ingestion: Season {season}")
+    print(f"Jolpica API Ingestion: Season {season}, Round {round_number}")
     print(f"Output Dir: {output_dir}")
     print(f"{'='*80}\n")
 
     fetchers = {
-        "bronze_circuits": fetch_circuits,
-        "bronze_constructors": lambda: fetch_constructors(season),
-        "bronze_driver": lambda: fetch_drivers(season),
-        "bronze_races": lambda: fetch_races(season),
-        "bronze_results": lambda: fetch_results(season),
-        "bronze_sprint_results": lambda: fetch_sprint_results(season),
-        "bronze_qualifyings": lambda: fetch_qualifying(season),
-        "bronze_pit_stops": lambda: fetch_pit_stops(season),
-        "bronze_lap_times": lambda: fetch_lap_times(season),
+        "bronze_circuits": (lambda: fetch_circuits(season, round_number), False),
+        "bronze_constructors": (lambda: fetch_constructors(season), True),
+        "bronze_driver": (lambda: fetch_drivers(season, round_number), False),
+        "bronze_races": (lambda: fetch_races(season, round_number), False),
+        "bronze_results": (lambda: fetch_results(season, round_number), False),
+        "bronze_sprint_results": (lambda: fetch_sprint_results(season, round_number), False),
+        "bronze_qualifyings": (lambda: fetch_qualifying(season, round_number), False),
+        "bronze_pit_stops": (lambda: fetch_pit_stops(season, round_number), False),
+        "bronze_lap_times": (lambda: fetch_lap_times(season, round_number), False),
     }
 
-    for table_name, fetch_func in fetchers.items():
+    for table_name, (fetch_func, is_seasonal) in fetchers.items():
         try:
             print(f"\n{'-'*40}")
+            print(f"Dataset: {table_name}")
+
             df = fetch_func()
-            write_to_local(df, output_dir, table_name, season)
-            time.sleep(2)
+            df = normalize_dataframe(df)
+
+            if df is None:
+                print(f"Skipping {table_name}")
+                continue
+
+            df = add_metadata(df, season, round_number, is_seasonal=is_seasonal)
+
+            print(f"Columns: {list(df.columns)}")
+            print(f"Rows: {len(df)}")
+
+            write_to_local(df, output_dir, table_name, season, round_number, is_seasonal=is_seasonal)
+            time.sleep(1)
         except Exception as e:
             print(f"✗ Error fetching {table_name}: {e}")
 
     print(f"\n{'='*80}")
-    print(f"Season {season} ingestion completed")
+    print(f"Season {season} Round {round_number} ingestion completed")
     print(f"{'='*80}\n")
 
 
