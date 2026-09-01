@@ -1,10 +1,3 @@
-{{
-  config(
-    materialized = 'table',
-    tags = ['silver']
-    )
-}}
-
 SELECT
     year,
     url

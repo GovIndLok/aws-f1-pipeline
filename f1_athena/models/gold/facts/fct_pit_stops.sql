@@ -1,10 +1,3 @@
-{{
-  config(
-    materialized = 'table',
-    tags = ['gold', 'facts']
-    )
-}}
-
 SELECT
     ps.raceId,
     ps.driverId,

@@ -1,14 +1,18 @@
-import sys
-import os
 import io
+import os
+import sys
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 
 import boto3
-import requests
 import pandas as pd
-from awsglue.utils import getResolvedOptions
+import requests
 
+try:
+    from awsglue.utils import getResolvedOptions
+    HAS_GLUE = True
+except ImportError:
+    HAS_GLUE = False
 
 BASE_URL = "https://api.jolpi.ca/ergast/f1"
 
@@ -26,14 +30,26 @@ TABLE_KEY_MAP = {
 
 
 def get_job_parameters():
-    return getResolvedOptions(sys.argv, [
-        'JOB_NAME',
-        'TempDir',
-        'S3_BUCKET',
-        'S3_PREFIX',
-        'SEASON',
-        'ROUND'
-    ])
+    if HAS_GLUE:
+        try:
+            return getResolvedOptions(sys.argv, [
+                'JOB_NAME',
+                'TempDir',
+                'S3_BUCKET',
+                'S3_PREFIX',
+                'SEASON',
+                'ROUND'
+            ])
+        except Exception:
+            pass
+
+    return {
+        'S3_BUCKET': os.getenv('S3_BUCKET', ''),
+        'S3_PREFIX': os.getenv('S3_PREFIX', 'data/bronze/'),
+        'OUTPUT_DIR': os.getenv('OUTPUT_DIR', 'output/jolpica'),
+        'SEASON': os.getenv('SEASON', '2024'),
+        'ROUND': os.getenv('ROUND', '1'),
+    }
 
 
 def fetch_json(endpoint, params=None, max_retries=5):
@@ -90,14 +106,6 @@ def fetch_json(endpoint, params=None, max_retries=5):
         table_data = []
         if table_key_name and table_key_name in mrdata:
             table_data = mrdata[table_key_name].get(data_key_name, [])
-        elif "CircuitTable" in mrdata:
-            table_data = mrdata["CircuitTable"].get("Circuits", [])
-        elif "ConstructorTable" in mrdata:
-            table_data = mrdata["ConstructorTable"].get("Constructors", [])
-        elif "DriverTable" in mrdata:
-            table_data = mrdata["DriverTable"].get("Drivers", [])
-        elif "RaceTable" in mrdata:
-            table_data = mrdata["RaceTable"].get("Races", [])
 
         if isinstance(table_data, dict):
             table_data = [table_data]
@@ -198,13 +206,13 @@ def fetch_races(season, round_number):
     return pd.DataFrame(rows) if rows else pd.DataFrame()
 
 
-def fetch_results(season, round_number):
-    """Fetch race results for a round"""
-    print("Fetching results...")
-    races = fetch_json(f"{season}/{round_number}/results")
+def _fetch_race_results(season, round_number, endpoint, result_key):
+    """Shared parser for race and sprint results"""
+    print(f"Fetching {endpoint} results...")
+    races = fetch_json(f"{season}/{round_number}/{endpoint}")
     rows = []
     for race in races:
-        results = race.get("Results", [])
+        results = race.get(result_key, race.get("Results", []))
         for item in results:
             time_or_result = item.get("Time", {})
             fastest_lap = item.get("FastestLap", {})
@@ -228,38 +236,16 @@ def fetch_results(season, round_number):
                 "status": item.get("status", ""),
             })
     return pd.DataFrame(rows) if rows else pd.DataFrame()
+
+
+def fetch_results(season, round_number):
+    """Fetch race results for a round"""
+    return _fetch_race_results(season, round_number, "results", "Results")
 
 
 def fetch_sprint_results(season, round_number):
     """Fetch sprint results for a round"""
-    print("Fetching sprint results...")
-    races = fetch_json(f"{season}/{round_number}/sprint")
-    rows = []
-    for race in races:
-        results = race.get("SprintResults", race.get("Results", []))
-        for item in results:
-            time_or_result = item.get("Time", {})
-            fastest_lap = item.get("FastestLap", {})
-            rows.append({
-                "raceid": round_number,
-                "driverid": item.get("Driver", {}).get("driverId"),
-                "constructorid": item.get("Constructor", {}).get("constructorId"),
-                "number": item.get("number", ""),
-                "grid": item.get("grid"),
-                "position": item.get("position", ""),
-                "positiontext": item.get("positionText", ""),
-                "positionorder": item.get("position"),
-                "points": item.get("points"),
-                "laps": item.get("laps"),
-                "time": item.get("time", time_or_result.get("time", "")),
-                "milliseconds": time_or_result.get("millis", ""),
-                "fastestlap": fastest_lap.get("lap", ""),
-                "fastestlaprank": fastest_lap.get("rank", ""),
-                "fastestlaptime": fastest_lap.get("Time", {}).get("time", ""),
-                "fastestlapspeed": fastest_lap.get("AverageSpeed", {}).get("speed", ""),
-                "status": item.get("status", ""),
-            })
-    return pd.DataFrame(rows) if rows else pd.DataFrame()
+    return _fetch_race_results(season, round_number, "sprint", "SprintResults")
 
 
 def fetch_qualifying(season, round_number):
@@ -324,29 +310,19 @@ def fetch_lap_times(season, round_number):
 
 
 def normalize_dataframe(df):
-    if df is None:
-        return None
-
-    if not isinstance(df, pd.DataFrame):
-        print(f"Unsupported type: {type(df)}")
-        return None
-
-    if df.empty:
-        print("Empty dataframe")
+    if df is None or not isinstance(df, pd.DataFrame) or df.empty:
         return None
 
     df = df.copy()
-
     df.columns = [
         str(col).strip().lower().replace(" ", "_")
         for col in df.columns
     ]
-
     return df
 
 
 def add_metadata(df, season, round_number=None, is_seasonal=False):
-    df['_loaded_at'] = datetime.utcnow().isoformat()
+    df['_loaded_at'] = datetime.now(timezone.utc).isoformat()
     df['season'] = season
     if not is_seasonal and round_number is not None:
         df['race_round'] = round_number
@@ -354,36 +330,26 @@ def add_metadata(df, season, round_number=None, is_seasonal=False):
     return df
 
 
-def write_to_s3(df, bucket, prefix, dataset_type, season, round_number=None, is_seasonal=False):
-    if is_seasonal or round_number is None:
-        s3_key = (
-            f"{prefix}"
-            f"{dataset_type}/"
-            f"{season}/"
-            f"{dataset_type}.csv"
+def write_dataset(df, s3_bucket, s3_prefix, output_dir, dataset_type, season, round_number=None, is_seasonal=False):
+    subpath = f"{dataset_type}/{season}" if (is_seasonal or round_number is None) else f"{dataset_type}/{season}/{round_number}"
+
+    if s3_bucket:
+        s3_key = f"{s3_prefix}{subpath}/{dataset_type}.csv"
+        csv_buffer = io.StringIO()
+        df.to_csv(csv_buffer, index=False)
+        boto3.client('s3').put_object(
+            Bucket=s3_bucket,
+            Key=s3_key,
+            Body=csv_buffer.getvalue(),
+            ContentType='text/csv'
         )
+        print(f"Wrote s3://{s3_bucket}/{s3_key} ({len(df)} rows)")
     else:
-        s3_key = (
-            f"{prefix}"
-            f"{dataset_type}/"
-            f"{season}/"
-            f"{round_number}/"
-            f"{dataset_type}.csv"
-        )
-
-    csv_buffer = io.StringIO()
-    df.to_csv(csv_buffer, index=False)
-
-    boto3.client('s3').put_object(
-        Bucket=bucket,
-        Key=s3_key,
-        Body=csv_buffer.getvalue(),
-        ContentType='text/csv'
-    )
-
-    print(f"Wrote {dataset_type}")
-    print(f"Rows: {len(df)}")
-    print(f"S3: s3://{bucket}/{s3_key}")
+        local_dir = os.path.join(output_dir, subpath)
+        os.makedirs(local_dir, exist_ok=True)
+        file_path = os.path.join(local_dir, f"{dataset_type}.csv")
+        df.to_csv(file_path, index=False)
+        print(f"Wrote {file_path} ({len(df)} rows)")
 
 
 def main():
@@ -391,6 +357,9 @@ def main():
 
     season = str(args['SEASON'])
     round_number = int(args['ROUND'])
+    s3_bucket = args.get('S3_BUCKET', '')
+    s3_prefix = args.get('S3_PREFIX', 'data/bronze/')
+    output_dir = args.get('OUTPUT_DIR', 'output/jolpica')
 
     fetchers = {
         "bronze_circuits": (lambda: fetch_circuits(season, round_number), False),
@@ -405,8 +374,7 @@ def main():
     }
 
     for dataset_type, (fetch_func, is_seasonal) in fetchers.items():
-        print(f"\n{'-'*40}")
-        print(f"Dataset: {dataset_type}")
+        print(f"\n{'-'*40}\nDataset: {dataset_type}")
 
         df = fetch_func()
         df = normalize_dataframe(df)
@@ -415,26 +383,19 @@ def main():
             print(f"Skipping {dataset_type}")
             continue
 
-        df = add_metadata(
-            df,
-            season,
-            round_number,
-            is_seasonal=is_seasonal
-        )
+        df = add_metadata(df, season, round_number, is_seasonal=is_seasonal)
+        print(f"Columns: {list(df.columns)}\nRows: {len(df)}")
 
-        print(f"Columns: {list(df.columns)}")
-        print(f"Rows: {len(df)}")
-
-        write_to_s3(
+        write_dataset(
             df,
-            args['S3_BUCKET'],
-            args['S3_PREFIX'],
+            s3_bucket,
+            s3_prefix,
+            output_dir,
             dataset_type,
             season,
             round_number,
             is_seasonal=is_seasonal
         )
-
         time.sleep(1)
 
     print("\nPipeline completed successfully")

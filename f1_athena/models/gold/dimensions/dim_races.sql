@@ -1,10 +1,3 @@
-{{
-  config(
-    materialized = 'table',
-    tags = ['gold', 'dimensions']
-    )
-}}
-
 SELECT 
     raceId,
     circuitId,

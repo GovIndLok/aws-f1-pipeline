@@ -1,10 +1,3 @@
-{{
-  config(
-    materialized = 'table',
-    tags = ['gold', 'marts']
-    )
-}}
-
 WITH race_results AS (
     SELECT
         result.constructorId,

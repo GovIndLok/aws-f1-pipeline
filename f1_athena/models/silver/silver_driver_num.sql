@@ -1,10 +1,3 @@
-{{
-  config(
-    materialized = 'table',
-    tags = ['silver']
-    )
-}}
-
 WITH base_table AS (
     SELECT
         res.driverId,

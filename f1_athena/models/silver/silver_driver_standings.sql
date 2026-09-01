@@ -1,10 +1,3 @@
-{{
-  config(
-    materialized = 'table',
-    tags = ['silver']
-    )
-}}
-
 WITH source_deduplicate As (
     SELECT *,
         ROW_NUMBER() OVER (

@@ -1,11 +1,4 @@
-    {{
-    config(
-        materialized = 'table',
-        tags = ['gold', 'dimensions']
-        )
-    }}
-
-    WITH latest_num AS (
+WITH latest_num AS (
         SELECT
             driverId,
             driverNumber AS currentNumber,
