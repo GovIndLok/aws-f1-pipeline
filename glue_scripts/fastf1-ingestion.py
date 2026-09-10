@@ -1,18 +1,11 @@
 import io
 import os
-import sys
 import time
 from datetime import datetime, timezone
 
 import boto3
 import pandas as pd
 import requests
-
-try:
-    from awsglue.utils import getResolvedOptions
-    HAS_GLUE = True
-except ImportError:
-    HAS_GLUE = False
 
 BASE_URL = "https://api.jolpi.ca/ergast/f1"
 
@@ -27,29 +20,6 @@ TABLE_KEY_MAP = {
     "pitstops": ("RaceTable", "Races"),
     "laps": ("RaceTable", "Races"),
 }
-
-
-def get_job_parameters():
-    if HAS_GLUE:
-        try:
-            return getResolvedOptions(sys.argv, [
-                'JOB_NAME',
-                'TempDir',
-                'S3_BUCKET',
-                'S3_PREFIX',
-                'SEASON',
-                'ROUND'
-            ])
-        except Exception:
-            pass
-
-    return {
-        'S3_BUCKET': os.getenv('S3_BUCKET', ''),
-        'S3_PREFIX': os.getenv('S3_PREFIX', 'data/bronze/'),
-        'OUTPUT_DIR': os.getenv('OUTPUT_DIR', 'output/jolpica'),
-        'SEASON': os.getenv('SEASON', '2024'),
-        'ROUND': os.getenv('ROUND', '1'),
-    }
 
 
 def fetch_json(endpoint, params=None, max_retries=5):
@@ -352,14 +322,14 @@ def write_dataset(df, s3_bucket, s3_prefix, output_dir, dataset_type, season, ro
         print(f"Wrote {file_path} ({len(df)} rows)")
 
 
-def main():
-    args = get_job_parameters()
+def lambda_handler(event=None, context=None):
+    event = event or {}
 
-    season = str(args['SEASON'])
-    round_number = int(args['ROUND'])
-    s3_bucket = args.get('S3_BUCKET', '')
-    s3_prefix = args.get('S3_PREFIX', 'data/bronze/')
-    output_dir = args.get('OUTPUT_DIR', 'output/jolpica')
+    season = str(event.get('season') or event.get('SEASON') or os.getenv('SEASON', '2024'))
+    round_number = int(event.get('round') or event.get('ROUND') or os.getenv('ROUND', '1'))
+    s3_bucket = event.get('s3_bucket') or event.get('S3_BUCKET') or os.getenv('S3_BUCKET', '')
+    s3_prefix = event.get('s3_prefix') or event.get('S3_PREFIX') or os.getenv('S3_PREFIX', 'data/bronze/')
+    output_dir = event.get('output_dir') or event.get('OUTPUT_DIR') or os.getenv('OUTPUT_DIR', 'output/jolpica')
 
     fetchers = {
         "bronze_circuits": (lambda: fetch_circuits(season, round_number), False),
@@ -399,7 +369,11 @@ def main():
         time.sleep(1)
 
     print("\nPipeline completed successfully")
+    return {
+        "statusCode": 200,
+        "body": f"Successfully ingested season {season} round {round_number}"
+    }
 
 
 if __name__ == "__main__":
-    main()
+    lambda_handler()
