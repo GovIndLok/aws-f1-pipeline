@@ -328,7 +328,7 @@ def lambda_handler(event=None, context=None):
     season = str(event.get('season') or event.get('SEASON') or os.getenv('SEASON', '2024'))
     round_number = int(event.get('round') or event.get('ROUND') or os.getenv('ROUND', '1'))
     s3_bucket = event.get('s3_bucket') or event.get('S3_BUCKET') or os.getenv('S3_BUCKET', '')
-    s3_prefix = event.get('s3_prefix') or event.get('S3_PREFIX') or os.getenv('S3_PREFIX', 'data/bronze/')
+    s3_prefix = event.get('s3_prefix') or event.get('S3_PREFIX') or os.getenv('S3_PREFIX', 'raw/api/')
     output_dir = event.get('output_dir') or event.get('OUTPUT_DIR') or os.getenv('OUTPUT_DIR', 'output/jolpica')
 
     fetchers = {
