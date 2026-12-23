@@ -10,6 +10,7 @@ import requests
 BASE_URL = "https://api.jolpi.ca/ergast/f1"
 
 TABLE_KEY_MAP = {
+    "seasons": ("SeasonTable", "Seasons"),
     "circuits": ("CircuitTable", "Circuits"),
     "constructors": ("ConstructorTable", "Constructors"),
     "drivers": ("DriverTable", "Drivers"),
@@ -19,6 +20,8 @@ TABLE_KEY_MAP = {
     "qualifying": ("RaceTable", "Races"),
     "pitstops": ("RaceTable", "Races"),
     "laps": ("RaceTable", "Races"),
+    "driverstandings": ("StandingsTable", "StandingsLists"),
+    "constructorstandings": ("StandingsTable", "StandingsLists"),
 }
 
 
@@ -279,6 +282,71 @@ def fetch_lap_times(season, round_number):
     return pd.DataFrame(rows) if rows else pd.DataFrame()
 
 
+def fetch_seasons():
+    """Fetch all seasons"""
+    print("Fetching seasons...")
+    data = fetch_json("seasons")
+    rows = []
+    for item in data:
+        rows.append({
+            "year": item.get("season"),
+            "url": item.get("url", ""),
+        })
+    return pd.DataFrame(rows) if rows else pd.DataFrame()
+
+
+def fetch_driver_standings(season, round_number):
+    """Fetch driver standings for a round"""
+    print("Fetching driver standings...")
+    lists = fetch_json(f"{season}/{round_number}/driverstandings")
+    rows = []
+    for standings_list in lists:
+        for item in standings_list.get("DriverStandings", []):
+            rows.append({
+                "raceid": round_number,
+                "driverid": item.get("Driver", {}).get("driverId"),
+                "points": item.get("points"),
+                "position": item.get("position", ""),
+                "positiontext": item.get("positionText", ""),
+                "wins": item.get("wins"),
+            })
+    return pd.DataFrame(rows) if rows else pd.DataFrame()
+
+
+def fetch_constructor_standings(season, round_number):
+    """Fetch constructor standings for a round"""
+    print("Fetching constructor standings...")
+    lists = fetch_json(f"{season}/{round_number}/constructorstandings")
+    rows = []
+    for standings_list in lists:
+        for item in standings_list.get("ConstructorStandings", []):
+            rows.append({
+                "raceid": round_number,
+                "constructorid": item.get("Constructor", {}).get("constructorId"),
+                "points": item.get("points"),
+                "position": item.get("position", ""),
+                "positiontext": item.get("positionText", ""),
+                "wins": item.get("wins"),
+            })
+    return pd.DataFrame(rows) if rows else pd.DataFrame()
+
+
+def fetch_constructor_results(season, round_number, results_df=None):
+    """Derive constructor results for a round by aggregating race results"""
+    print("Building constructor results...")
+    df = results_df if results_df is not None else fetch_results(season, round_number)
+    if df is None or df.empty:
+        return pd.DataFrame()
+
+    grouped = (
+        df.assign(points=pd.to_numeric(df["points"], errors="coerce").fillna(0.0))
+        .groupby(["raceid", "constructorid"], as_index=False, sort=False)["points"]
+        .sum()
+    )
+    grouped["status"] = ""
+    return grouped
+
+
 def normalize_dataframe(df):
     if df is None or not isinstance(df, pd.DataFrame) or df.empty:
         return None
@@ -331,16 +399,27 @@ def lambda_handler(event=None, context=None):
     s3_prefix = event.get('s3_prefix') or event.get('S3_PREFIX') or os.getenv('S3_PREFIX', 'raw/api/')
     output_dir = event.get('output_dir') or event.get('OUTPUT_DIR') or os.getenv('OUTPUT_DIR', 'output/jolpica')
 
+    cached_results = {}
+
+    def get_results():
+        if "df" not in cached_results:
+            cached_results["df"] = fetch_results(season, round_number)
+        return cached_results["df"]
+
     fetchers = {
-        "bronze_circuits": (lambda: fetch_circuits(season, round_number), False),
-        "bronze_constructors": (lambda: fetch_constructors(season), True),
-        "bronze_driver": (lambda: fetch_drivers(season, round_number), False),
-        "bronze_races": (lambda: fetch_races(season, round_number), False),
-        "bronze_results": (lambda: fetch_results(season, round_number), False),
-        "bronze_sprint_results": (lambda: fetch_sprint_results(season, round_number), False),
-        "bronze_qualifyings": (lambda: fetch_qualifying(season, round_number), False),
-        "bronze_pit_stops": (lambda: fetch_pit_stops(season, round_number), False),
-        "bronze_lap_times": (lambda: fetch_lap_times(season, round_number), False),
+        "seasons": (lambda: fetch_seasons(), True),
+        "circuits": (lambda: fetch_circuits(season, round_number), False),
+        "constructors": (lambda: fetch_constructors(season), True),
+        "drivers": (lambda: fetch_drivers(season, round_number), False),
+        "races": (lambda: fetch_races(season, round_number), False),
+        "results": (get_results, False),
+        "sprint_results": (lambda: fetch_sprint_results(season, round_number), False),
+        "qualifying": (lambda: fetch_qualifying(season, round_number), False),
+        "pit_stops": (lambda: fetch_pit_stops(season, round_number), False),
+        "lap_times": (lambda: fetch_lap_times(season, round_number), False),
+        "driver_standings": (lambda: fetch_driver_standings(season, round_number), False),
+        "constructor_standings": (lambda: fetch_constructor_standings(season, round_number), False),
+        "constructor_results": (lambda: fetch_constructor_results(season, round_number, results_df=get_results()), False),
     }
 
     for dataset_type, (fetch_func, is_seasonal) in fetchers.items():
