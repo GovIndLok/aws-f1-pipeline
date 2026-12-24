@@ -1,4 +1,4 @@
-version: 1
+version: 2
 
 sources:
     - name: source
@@ -31,3 +31,35 @@ sources:
           description: "Seasons - auto-discovered by glue crawler"
         - name: sprint_results
           description: "Sprint results - auto-discovered by glue crawler"
+
+    - name: raw_api
+      description: "Live/incremental F1 API data ingested to s3://<bucket>/raw/api/ and cataloged via AWS Glue"
+      database: awsdatacatalog
+      schema: f1dev_api
+      tables:
+        - name: circuits
+          description: "Circuits (raw/api) - auto-discovered by glue crawler"
+        - name: constructor_results
+          description: "Constructor Results (raw/api) - auto-discovered by glue crawler"
+        - name: constructor_standings
+          description: "Constructor Standings (raw/api) - auto-discovered by glue crawler"
+        - name: constructors
+          description: "Constructors (raw/api) - auto-discovered by glue crawler"
+        - name: driver_standings
+          description: "Driver Standings (raw/api) - auto-discovered by glue crawler"
+        - name: drivers
+          description: "Drivers (raw/api) - auto-discovered by glue crawler"
+        - name: lap_times
+          description: "Lap Times (raw/api) - auto-discovered by glue crawler"
+        - name: pit_stops
+          description: "Pit Stops (raw/api) - auto-discovered by glue crawler"
+        - name: qualifying
+          description: "Qualifying (raw/api) - auto-discovered by glue crawler"
+        - name: races
+          description: "Races (raw/api) - auto-discovered by glue crawler"
+        - name: results
+          description: "Results (raw/api) - auto-discovered by glue crawler"
+        - name: seasons
+          description: "Seasons (raw/api) - auto-discovered by glue crawler"
+        - name: sprint_results
+          description: "Sprint Results (raw/api) - auto-discovered by glue crawler"
