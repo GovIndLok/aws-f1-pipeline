@@ -8,6 +8,11 @@ import pandas as pd
 import requests
 
 BASE_URL = "https://api.jolpi.ca/ergast/f1"
+# Jolpica F1 API limits: 4 requests/sec burst, 500 requests/hour sustained.
+# Pace requests to stay well under burst limits and avoid 429s during pagination.
+REQUEST_DELAY_SECONDS = 1.5
+BACKOFF_BASE_SECONDS = 4
+HEADERS = {"User-Agent": "dbt-athena-f1-ingestion/1.0"}
 
 TABLE_KEY_MAP = {
     "seasons": ("SeasonTable", "Seasons"),
@@ -41,9 +46,14 @@ def fetch_json(endpoint, params=None, max_retries=5):
         data = None
         for attempt in range(max_retries):
             try:
-                response = requests.get(url, params=paginated_params, timeout=30)
+                response = requests.get(
+                    url, params=paginated_params, headers=HEADERS, timeout=30
+                )
                 if response.status_code == 429:
-                    wait_time = 4 * (attempt + 1)
+                    wait_time = BACKOFF_BASE_SECONDS * (2 ** attempt)
+                    retry_after = response.headers.get("Retry-After")
+                    if retry_after and retry_after.isdigit():
+                        wait_time = max(wait_time, int(retry_after))
                     print(f"  Rate limited. Waiting {wait_time}s... (attempt {attempt+1}/{max_retries})")
                     time.sleep(wait_time)
                     continue
@@ -56,7 +66,8 @@ def fetch_json(endpoint, params=None, max_retries=5):
                 if attempt == max_retries - 1:
                     print(f"  All retries exhausted for {url}")
                     return all_data
-                time.sleep(4 * (attempt + 1))
+                wait_time = BACKOFF_BASE_SECONDS * (2 ** attempt)
+                time.sleep(wait_time)
 
         if data is None:
             print(f"  Failed to fetch data after {max_retries} retries")
@@ -89,7 +100,7 @@ def fetch_json(endpoint, params=None, max_retries=5):
             break
 
         offset += limit
-        time.sleep(1)
+        time.sleep(REQUEST_DELAY_SECONDS)
 
     return all_data
 
@@ -445,7 +456,7 @@ def lambda_handler(event=None, context=None):
             round_number,
             is_seasonal=is_seasonal
         )
-        time.sleep(1)
+        time.sleep(REQUEST_DELAY_SECONDS)
 
     print("\nPipeline completed successfully")
     return {

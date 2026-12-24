@@ -14,3 +14,6 @@ wheels/
 
 # Personal rough notes
 notes/
+
+# Local ingestion test output (CSVs written when S3_BUCKET is unset)
+output/
