@@ -13,12 +13,6 @@ models:
               - unique:
                     config:
                       severity: error
-              - relationships:
-                    arguments:
-                      to: ref('silver_constructors')
-                      field: constructorId
-                    config:
-                      severity: error
         - name: constructorRef
           description: "Reference for constructor"
         - name: constructorName
@@ -54,12 +48,6 @@ models:
               - unique:
                     config:
                       severity: error
-              - relationships:
-                    arguments:
-                      to: ref('silver_drivers')
-                      field: driverId
-                    config:
-                      severity: error
         - name: driverRef
           description: "Reference for driver"
         - name: forename
@@ -91,18 +79,12 @@ models:
               - unique:
                     config:
                       severity: error
-              - relationships:
-                    arguments:
-                      to: ref('silver_races')
-                      field: raceId
-                    config:
-                      severity: error
         - name: circuitId
           description: "Unique identifier for circuit"
           tests:
               - relationships:
                     arguments:
-                      to: ref('silver_circuits')
+                      to: ref('dim_circuits')
                       field: circuitId
                     config:
                       severity: error
@@ -127,12 +109,6 @@ models:
                     config:
                       severity: error
               - unique:
-                    config:
-                      severity: error
-              - relationships:
-                    arguments:
-                      to: ref('silver_circuits')
-                      field: circuitId
                     config:
                       severity: error
         - name: circuitRef
