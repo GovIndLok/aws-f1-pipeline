@@ -1,0 +1,138 @@
+version: 2
+
+models:
+  - name: silver_api_seasons
+    description: "Cleaned and deduplicated Jolpica API seasons"
+    columns:
+      - name: year
+        tests:
+          - not_null
+          - unique
+  - name: silver_api_circuits
+    description: "Cleaned and deduplicated Jolpica API circuits"
+    columns:
+      - name: circuitRef
+        tests:
+          - not_null
+          - unique
+  - name: silver_api_constructors
+    description: "Cleaned and deduplicated Jolpica API constructors enriched with team lineage"
+    columns:
+      - name: constructorRef
+        tests:
+          - not_null
+          - unique
+  - name: silver_api_drivers
+    description: "Cleaned and deduplicated Jolpica API drivers"
+    columns:
+      - name: driverRef
+        tests:
+          - not_null
+          - unique
+  - name: silver_api_races
+    description: "Cleaned and deduplicated Jolpica API races"
+    columns:
+      - name: year
+        tests:
+          - not_null
+      - name: round
+        tests:
+          - not_null
+      - name: circuitRef
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('silver_api_circuits')
+                field: circuitRef
+  - name: silver_api_results
+    description: "Cleaned Jolpica API race results with statusId resolution"
+    columns:
+      - name: season
+        tests:
+          - not_null
+      - name: race_round
+        tests:
+          - not_null
+      - name: driverRef
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('silver_api_drivers')
+                field: driverRef
+      - name: constructorRef
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('silver_api_constructors')
+                field: constructorRef
+  - name: silver_api_sprint_results
+    description: "Cleaned Jolpica API sprint results with statusId resolution"
+    columns:
+      - name: season
+        tests:
+          - not_null
+      - name: race_round
+        tests:
+          - not_null
+      - name: driverRef
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('silver_api_drivers')
+                field: driverRef
+      - name: constructorRef
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('silver_api_constructors')
+                field: constructorRef
+  - name: silver_api_qualifying
+    description: "Cleaned Jolpica API qualifying results with times in seconds"
+    columns:
+      - name: driverRef
+        tests:
+          - not_null
+      - name: constructorRef
+        tests:
+          - not_null
+  - name: silver_api_pit_stops
+    description: "Cleaned Jolpica API pit stops with milliseconds calculated"
+    columns:
+      - name: driverRef
+        tests:
+          - not_null
+      - name: stop
+        tests:
+          - not_null
+  - name: silver_api_lap_times
+    description: "Cleaned Jolpica API lap times with milliseconds calculated"
+    columns:
+      - name: driverRef
+        tests:
+          - not_null
+      - name: lap
+        tests:
+          - not_null
+  - name: silver_api_driver_standings
+    description: "Cleaned Jolpica API driver standings"
+    columns:
+      - name: driverRef
+        tests:
+          - not_null
+  - name: silver_api_constructor_standings
+    description: "Cleaned Jolpica API constructor standings"
+    columns:
+      - name: constructorRef
+        tests:
+          - not_null
+  - name: silver_api_constructor_results
+    description: "Cleaned Jolpica API constructor results"
+    columns:
+      - name: constructorRef
+        tests:
+          - not_null

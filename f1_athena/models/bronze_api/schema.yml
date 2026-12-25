@@ -1,0 +1,93 @@
+version: 2
+
+models:
+  - name: bronze_api_circuits
+    description: "Raw Jolpica API circuits table"
+    columns:
+      - name: circuitref
+        tests:
+          - not_null
+  - name: bronze_api_constructors
+    description: "Raw Jolpica API constructors table"
+    columns:
+      - name: constructorref
+        tests:
+          - not_null
+  - name: bronze_api_drivers
+    description: "Raw Jolpica API drivers table"
+    columns:
+      - name: driverref
+        tests:
+          - not_null
+  - name: bronze_api_seasons
+    description: "Raw Jolpica API seasons table"
+    columns:
+      - name: year
+        tests:
+          - not_null
+  - name: bronze_api_races
+    description: "Raw Jolpica API races table"
+    columns:
+      - name: season
+        tests:
+          - not_null
+      - name: race_round
+        tests:
+          - not_null
+  - name: bronze_api_results
+    description: "Raw Jolpica API race results table"
+    columns:
+      - name: driverid
+        tests:
+          - not_null
+      - name: constructorid
+        tests:
+          - not_null
+  - name: bronze_api_sprint_results
+    description: "Raw Jolpica API sprint results table"
+    columns:
+      - name: driverid
+        tests:
+          - not_null
+      - name: constructorid
+        tests:
+          - not_null
+  - name: bronze_api_qualifying
+    description: "Raw Jolpica API qualifying table"
+    columns:
+      - name: driverid
+        tests:
+          - not_null
+      - name: constructorid
+        tests:
+          - not_null
+  - name: bronze_api_pit_stops
+    description: "Raw Jolpica API pit stops table"
+    columns:
+      - name: driverid
+        tests:
+          - not_null
+  - name: bronze_api_lap_times
+    description: "Raw Jolpica API lap times table"
+    columns:
+      - name: driverid
+        tests:
+          - not_null
+  - name: bronze_api_driver_standings
+    description: "Raw Jolpica API driver standings table"
+    columns:
+      - name: driverid
+        tests:
+          - not_null
+  - name: bronze_api_constructor_standings
+    description: "Raw Jolpica API constructor standings table"
+    columns:
+      - name: constructorid
+        tests:
+          - not_null
+  - name: bronze_api_constructor_results
+    description: "Raw Jolpica API constructor results table"
+    columns:
+      - name: constructorid
+        tests:
+          - not_null

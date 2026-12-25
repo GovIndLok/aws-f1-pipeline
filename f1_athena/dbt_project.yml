@@ -43,11 +43,19 @@ models:
       +schema: bronze
       +tags: ["bronze"]
       +location: "s3://{{ env_var('S3_BUCKET', 'default-bucket') }}/data/bronze/"
+    bronze_api:
+      +materialized: table
+      +schema: bronze_api
+      +tags: ["bronze_api", "api"]
     silver:
       +materialized: table
       +schema: silver
       +tags: ["silver"]
       +location: "s3://{{ env_var('S3_BUCKET', 'default-bucket') }}/data/silver/"
+    silver_api:
+      +materialized: table
+      +schema: silver_api
+      +tags: ["silver_api", "api"]
     gold:
       +materialized: table
       +schema: gold
