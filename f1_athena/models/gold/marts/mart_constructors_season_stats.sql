@@ -1,7 +1,6 @@
 WITH race_results AS (
     SELECT
         result.constructorId,
-        result.raceId,
         rac.year,
         COUNT(DISTINCT result.raceId) AS totalRaces,
         SUM(result.points) AS totalPoints,
@@ -12,7 +11,7 @@ WITH race_results AS (
     FROM {{ ref('fct_results') }} result
     LEFT JOIN {{ ref('dim_races') }} rac
         ON result.raceId = rac.raceId
-    GROUP BY result.constructorId, result.raceId, rac.year
+    GROUP BY result.constructorId, rac.year
 )
 
 SELECT

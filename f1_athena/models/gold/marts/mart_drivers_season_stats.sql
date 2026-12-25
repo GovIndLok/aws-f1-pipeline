@@ -4,7 +4,7 @@ WITH race_stats AS (
         rec.year,
         COUNT(result.raceId) AS totalRaces,
         SUM(result.points) AS totalPoints,
-        AVG(result.startPosition) AS avgStartPosition,
+        AVG(NULLIF(result.startPosition, 0)) AS avgStartPosition,
         AVG(result.finishOrder) AS avgFinishOrder,
         AVG(result.points) AS avgPoints,
         SUM(CASE WHEN result.finishOrder = 1 THEN 1 ELSE 0 END) AS totalWins,
